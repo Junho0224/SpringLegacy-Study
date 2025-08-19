@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.zerock.mapper.BoardMapper">
+	<select id="getList" resultType="org.zerock.domain.BoardVO">
+		<![CDATA[
+			select * from tbl_board where bno > 0 order by bno desc
+		]]>
+	</select>
+	<insert id="insert">
+		insert into tbl_board (bno,title,content,writer)
+		values (seq_board.nextval, #{title}, #{content}, #{writer})
+	</insert>
+	<insert id="insertSelectKey">
+		<selectKey keyProperty="bno" order="BEFORE" resultType="Long">
+			select seq_board.nextval from dual
+		</selectKey>
+		insert into tbl_board (bno,title,content, writer)
+		values (#{bno}, #{title}, #{content}, #{writer})
+	</insert>
+	<select id="read" resultType="org.zerock.domain.BoardVO">
+		select * from tbl_board where bno = #{bno}
+	</select>	
+	<delete id="delete">
+		delete from tbl_board where bno = #{bno}
+	</delete>
+	<update id="update">
+		update tbl_board 
+		set title = #{title}, 
+		content = #{content},
+		writer = #{writer}, 
+		updateDate = sysdate 
+		where bno = #{bno}
+	</update>
+	
+<!-- Mybatis 사용 페이징 -->
+<!--  
+	# 오라클 힌트
+	 = SQL 쿼리에서 실행 계획을 제어하거나 특정 최적화 방식을 사용하도록 Oracle DB에게 지시하는 특수 주석
+	 = 힌트를 사용하면 쿼리 실행 속도를 개선하거나 특정 인덱스를 강제로 사용하도록 지시할 수 있음
+	 = 힌트는 /*+ ...  */ 형식으로 작성, 오라클은 SELECT문에 힌트를 전달 가능함 => 오류발생 해도 상관없이 진행됨
+	 = 사용 이유는 힌트를 통해 적절한 인덱스를 선택하거나 특정 조인 방식을 강제하여 성능을 개선
+	   => 인덱스를 사용하면 이미 PK에 의해 정렬이 되어 있어서 desc, asc의 정렬과정 생략이 가능해 좀 더 빠른 결과를 얻을수 있음
+	      => order by의 취약점을 개선해 줌
+	      (예) /*+INDEX */ = 특정 테이블에서 지정된 인덱스를 사용하도록 강제 -->
+	      
+<!-- 인라인 뷰 = BoardVO를 구성하는데 필요한 모든 컬럼과 ROWNUM을 RN이라는 별칭을 이용해 만들어 주고 있음 -->	      
+<!-- 바깥쪽 SQL = RN컬럼을 조건으로 처리 함 -->	      
+	<select id="getListWithPaging" resultType="org.zerock.domain.BoardVO">
+		<![CDATA[
+	  	select 
+	    	bno, title, content, writer, regdate, updatedate
+	  	from 
+	      (
+		      select /*+INDEX_DESC(tbl_board pk_board) */
+		        rownum rn, bno, title, content, writer, regdate, updatedate 
+		      from 
+		        tbl_board
+		      where rownum <= #{pageNum} * #{amount}
+	      )
+	      where rn > (#{pageNum} -1) * #{amount}
+	  	]]>
+	</select>
+	
+<!--  
+	# CDATA = XML에서 특수 문자를 처리하기 위해 사용
+	# 페이징의 원리
+	  a. Oracle의 ROWNUM을 사용하여 페이징 처리를 구현
+	  b. 필요한 데이터 범위를 지정하여 큭정 페이지에 해당하는 데이터만 반환
+===== 안쪽 쿼리 =====
+	# 오라클 힌트
+	 = /*+INDEX_DESC(tbl_board pk_board) */
+	   => tbl_board 테이블에서 pk_board라는 이름의 인덱스를 사용하며, 내림차순으로 조회
+	     => 테이블 작성시 pk_board라는 pk이름을 만들면 -> 자동으로 인덱스가 같은 이름으로 만들어 짐
+	   = 효율적인 인덱스 검색을 통해 성능 최적화
+	 = rownum <= #{pageNum} * #{amount}
+	   => 조회할 데이터의 상한선을 결정
+	     = 예를 들어, 2페이지 * 10개씩이면 rownum값은 20보다 작거나 같음
+	     
+====== 바깥쪽 쿼리 ===== 
+	# 서브쿼리 결과에서 필요한 범위만 필터링
+	 = where rn > (#{pageNum} -1) * #{amount}
+	   => 페이지의 시작 인덱스를 설정
+	     = 예를 들어, pageNum=2, amount=10이면 rn > 10
+	 = #{pageNum} = 현재 페이지 번호를 나타냄
+	 = #{amount} = 한 페이지에 표시할 데이터의 수
+	
+	결과 로직 해설
+	안쪽 쿼리 = 페이지 번호 1, 한 페이지 보여줄 수 10개로 가정했을 떄 => rownum이 1~20 레코드셋 20개 추출됨
+	바깥쪽 쿼리	= where rn > 10 이므로 안쪽 쿼리문 결과에서 10보다 큰 rounum 11부터 20번까지 가져옴
+-->
+	
+<!-- Mybatis 전체 데이터 갯수 처리 -->
+	<select id="getTotalCount" resultType="int">
+		select count(*) from tbl_board where bno > 0
+	</select>
+	
+	
+	
+	
+
+
+
+
+	
+</mapper>
