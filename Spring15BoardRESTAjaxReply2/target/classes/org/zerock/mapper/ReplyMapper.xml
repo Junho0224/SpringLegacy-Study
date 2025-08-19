@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.zerock.mapper.ReplyMapper">
+	<!-- a. 등록(create) -->
+	<insert id="insert">
+		insert into tbl_reply (rno, bno, reply, replyer)
+		values(seq_reply.nextval, #{bno}, #{reply}, #{replyer})
+	</insert>
+	<!-- b. 조회(read) -->
+	<select id="read" resultType="org.zerock.domain.ReplyVO">
+		select * from tbl_reply where rno = #{rno}
+	</select>
+	<!-- c. 삭제(delete) -->
+	<delete id="delete">
+		delete from tbl_reply where rno = #{rno}
+	</delete>
+	<!-- d. 수정(update) -->
+	<update id="update">
+		update tbl_reply set reply = #{reply}, updatedate = sysdate where rno = #{rno}
+	</update>
+	
+<!-- 댓글 목록 = @Param 사용 
+	= 특정 게시물의 댓글을 가져 오는 SQL문을 작성
+	= 여기서 사용되는 #{bno} => @Param("bno")와 매칭되어 사용 된다는 점 주목 -->
+<!-- 	<select id="getListWithPaging" resultType="org.zerock.domain.ReplyVO"> -->
+<!-- 		select rno, bno, reply, replyer, replyDate, updatedate -->
+<!-- 		from tbl_reply -->
+<!-- 		where bno = #{bno} -->
+<!-- 		order by rno asc -->
+<!-- 	</select> -->
+
+<!-- 페이징 처리 포함 댓글 목록 -->
+	<select id="getListWithPaging" resultType="org.zerock.domain.ReplyVO">
+	    <![CDATA[
+			select rno, bno, reply, replyer, replydate, updatedate
+			from
+			   (
+			     select /*+INDEX(tbl_reply idx_reply) */
+			        rownum rn,  rno, bno, reply, replyer, replyDate, updatedate
+		      from tbl_reply
+		      where bno =  #{bno}
+			                  and rno > 0 
+			                  and rownum <= #{cri.pageNum} * #{cri.amount}
+			) where rn > (#{cri.pageNum} -1) * #{cri.amount}
+		]]>
+	</select>
+	
+<!-- 댓글 숫자 파악 = bno에 해당하는 댓글 숫자 구하기 -->
+	<select id="getCountByBno" resultType="int">
+		<![CDATA[
+			select count(rno) from tbl_reply where bno = #{bno}
+		]]>
+	</select>	
+	
+
+
+</mapper>

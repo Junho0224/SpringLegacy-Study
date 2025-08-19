@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:security="http://www.springframework.org/schema/security"
+	xsi:schemaLocation="http://www.springframework.org/schema/security http://www.springframework.org/schema/security/spring-security-5.2.xsd
+		http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+
+	<!-- 빈 사용시 -->
+	<!-- 접근 제한 메시지(handler) 빈 등록 -->
+	<bean id="customAccessDenied" class="org.zerock.security.CustomAccessDeniedHandler"></bean>
+		
+	<!-- http 보안 설정 -->
+	<security:http>
+		<!-- 접근 권한 설정 -->
+		<security:intercept-url pattern="/sample/all" access="permitAll"/> <!-- 모든 사용자 접근 허용 -->
+		<security:intercept-url pattern="/sample/member" access="hasRole('ROLE_MEMBER')"/><!-- ROLE_MEMBER 권한 필요 -->
+		<security:intercept-url pattern="/sample/admin" access="hasRole('ROLE_ADMIN')"/><!-- ROLE_ADMIN 권한 필요 --><!-- (ROLE_~~~)은 DB영역의 ROLE부분과 연관이 있다. -->
+		<!-- 접근 제한 메세지 처리 | xml방식, 객체방식-->
+<!-- 		<security:access-denied-handler error-page="/accessError"/> Controller에 매핑  -->
+		<security:access-denied-handler ref="customAccessDenied"/>
+		
+				
+		<!-- 로그인 기본 폼 설정 -->		
+<!-- 		<security:form-login/>	 -->
+		<security:form-login login-page="/customLogin"/> <!-- Controller에 매핑 -->
+		
+		<!-- 로그아웃 처리 = 로그아웃 시 세션을 무효화 	시키는 설정이나 특정한 쿠키를 지우는 작업을 지정 -->
+		<security:logout logout-url="/customLogout" invalidate-session="true"/>
+		
+		<!-- 스프링 시큐리티 CSRF 설정 -->
+		<security:csrf disabled="true"/><!-- 오류가 발생할수도 있기 때문에 마지막에 주석을 풀어주는 경우가 대부분 -->
+		
+	</security:http>	
+	<!-- 인증 관리자 설정 -->
+	<security:authentication-manager>
+		
+		<security:authentication-provider>
+			<security:user-service>
+				<security:user name="member" password="{noop}1111" authorities="ROLE_MEMBER"/><!-- noop: 패스워드에 인코딩 처리없이 사용(평문사용) -->
+				<security:user name="admin" password="{noop}1111" authorities="ROLE_ADMIN"/>
+			</security:user-service>
+		</security:authentication-provider>	
+	</security:authentication-manager>	
+</beans>

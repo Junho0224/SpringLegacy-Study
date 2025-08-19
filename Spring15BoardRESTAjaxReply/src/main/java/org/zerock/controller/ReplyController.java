@@ -1,0 +1,130 @@
+package org.zerock.controller;
+
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RestController;
+import org.zerock.domain.Criteria;
+import org.zerock.domain.ReplyVO;
+import org.zerock.service.ReplyService;
+
+import lombok.AllArgsConstructor;
+import lombok.Setter;
+import lombok.extern.log4j.Log4j;
+
+/* ReplyController 설계
+ 	= REST 방식으로 동작
+ 	= REST 방식 URL 설계시 -> PK 기준으로 작성하는 것이 좋음
+ 						  => PK만으로 조회, 수정, 삭제가 가능하기 때문
+ 	= 다만, 댓글의 목록은 -> PK를 사용할 수 없기 때문에 -> 파라미터로 게시물의 번호(bno)와 페이지번호(page)정보들을
+ 	                                             => URL에서 표현하는 방식을 사용
+ 	#. Rest방식으로 처리시 주의할 점
+ 	  a. 브라우저나 외부에서 서버를 호출할 때
+ 	    -> 데이터의 포맷과 서버에서 보내주는 데이터의 타입을 => 명확하게 설계해야 함
+ 	  (예시) 댓글 등록의 경우
+ 	   가. (브라우저) -> JSON 타입으로 된 댓글 데이터를 (서버에) 전송
+ 	   나. (서버) -> 댓글의 처리 결과가 정삭적으로 되었는지 문자열로 결과를 알려주도록 함 	                                                
+ 	*/
+@RestController
+@Log4j
+@RequestMapping("/replies")
+@AllArgsConstructor
+public class ReplyController {
+	@Setter(onMethod_ = {@Autowired})
+	private ReplyService service;
+	
+/* a. 등록작업 */
+	// POST 방식으로만 동작
+	@PostMapping(value = "/new", consumes = "application/json", produces = {MediaType.TEXT_PLAIN_VALUE})
+	// @RequestBody 적용 -> JSON 데이터를 ReplyVO타입으로 변환하도록 지정 => 문자열 반환하도록 설계함
+	public ResponseEntity<String>create(@RequestBody ReplyVO vo){
+		log.info("ReplyVO => " + vo );
+		int insertCount = service.register(vo);
+		log.info("Reply INSERT COUNT =>" + insertCount);
+		// 삼항 조건 연산자 = 댓글 추가 유무에 따라서 200번 OK 또는 500번 Server Error 반환 
+		return insertCount == 1 ? new ResponseEntity<String>("success 200", HttpStatus.OK)
+				: new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+	}
+/* 테스트 작업 = 크롬 YARC 사용 | select * from tbl_board; 조회후 실제 존재하는 bno 번호로 테스트
+	URL : http://localhost:8090/replies/new
+	payload : {"bno":1, "reply":"hello","reply":"mc"} // bno는 실제 DB에 있는 글번호, "reply", "replyer"은 컬럼형
+	Custom Headers : Content-Type application/json
+   => 테스트 성공시 200 OK  
+   
+    select * from tbl_reply where bno = 1; => 실제 영속성 처리되었는지 확인 */
+	
+	/* b. 특정 게시물 댓글 목록 */
+	   @GetMapping(value = "/pages/{bno}/{page}", produces = {
+	         MediaType.APPLICATION_ATOM_XML_VALUE,
+	         MediaType.APPLICATION_JSON_UTF8_VALUE })
+	   public ResponseEntity<List<ReplyVO>> getList(@PathVariable("page") int page, @PathVariable("bno") Long bno) {
+	      log.info("getList......................");
+	      // Criteria 통해 파라미터 수집 {page}의 page값은 Criteria를 생성해서 직접 처리
+	      Criteria cri = new Criteria(page, 10); // Criteria(pageNum=1, amount=10, type=null, keyword=null)
+	      log.info("Criteria의 page => " + cri);
+	      return new ResponseEntity<>(service.getList(cri, bno), HttpStatus.OK);
+	   }
+/* (브라우저 테스트) http://localhost:8090/replies/pages/18/1.json*/
+	
+/* c. 댓글 조회 */
+	@GetMapping(value="/{rno}", produces = { MediaType.APPLICATION_ATOM_XML_VALUE, MediaType.APPLICATION_JSON_VALUE})
+	public ResponseEntity<ReplyVO>  get(@PathVariable("rno") Long rno){
+		log.info("get => " + rno);
+		return new ResponseEntity<ReplyVO>(service.get(rno), HttpStatus.OK);
+	}
+	
+	/* (브라우저 테스트) http://localhost:8090/replies/13 rno = rno DB에 실제 있는 댓글번호 | select * from tbl_reply;*/
+	
+/* d. 댓글 삭제 = REST 형태로 처리 */
+	// 스프링에서 HTTP DELETE 요청을 처리하는데 사용되는 어노테이션 => RESTful 웹 서비스에서 자원을 삭제하기 위한 메서드에 적용
+	@DeleteMapping(value = "/{rno}", produces = { MediaType.TEXT_PLAIN_VALUE})
+	public ResponseEntity<String> remove(@PathVariable("rno") Long rno){
+		log.info("remove => " + rno );
+		return service.remove(rno) == 1 
+				? new ResponseEntity<String>("suceess",HttpStatus.OK)
+				: new ResponseEntity<String>(HttpStatus.INTERNAL_SERVER_ERROR);
+	}
+/* (크롬 YARC 사용 테스트) http://localhost:8090/replies/rno => rno DB에 실제 있는 댓글번호 | select * from tbl_reply where rno = 13 */
+	
+/* e. 댓글 수정 = JSON형태로 전달되는 데이터와 파라미터로 전달되는 댓글번호(rno)를 처리함*/
+	@RequestMapping(method = { RequestMethod.PUT, RequestMethod.PATCH},
+			value = "/{rno}", //댓글번호
+			consumes = "application/json", //실제 수정되는 데이터는 JSON 포맷으로 설정 => @RequestBody 통해 처리 
+			produces = {MediaType.TEXT_PLAIN_VALUE})
+	public ResponseEntity<String> modify(
+			@RequestBody ReplyVO vo,
+			@PathVariable("rno") Long rno){
+		vo.setRno(rno); // 입력 파라미터 rno값 setter이용하여 수정
+		log.info("rno => " + rno );
+		log.info("modify => " + vo );		
+		return service.modify(vo) == 1
+				? new ResponseEntity<String>("success",HttpStatus.OK)
+				: new ResponseEntity<String>(HttpStatus.INTERNAL_SERVER_ERROR);
+	}
+/* (크롬 YARC 사용 테스트) {"bno":1, "reply":"hello","replyer":"mc"} = (주의) 실제 글번호 아래 댓글 rno값이 존재해야 함
+ 	URL : http://localhost:8090/replies/21 => rno 값 
+ 	payload : {"bno":1, "reply":"hello","replyer":"mc"}  //bno는 실제 DB에 있는 글번호, "reply", "replyer"은 컬럼명
+ 	Custom Headers 설정
+ 	 Payload : Content-Type application/json
+ 	 => 성공시 200 OK*/
+	
+	
+	
+	
+	
+	
+	
+	
+	
+}

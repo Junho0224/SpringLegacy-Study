@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.zerock.mapper.BoardMapper">
+   <select id="getList" resultType="org.zerock.domain.BoardVO">
+      <![CDATA[
+         select * from tbl_board where bno > 0 order by bno desc
+      ]]>
+   </select>
+   <insert id="insert">
+      insert into tbl_board (bno,title,content,writer)
+      values (seq_board.nextval, #{title}, #{content}, #{writer})
+   </insert>
+   <insert id="insertSelectKey">
+      <selectKey keyProperty="bno" order="BEFORE" resultType="Long">
+         select seq_board.nextval from dual
+      </selectKey>
+      insert into tbl_board (bno,title,content, writer)
+      values (#{bno}, #{title}, #{content}, #{writer})
+   </insert>
+   <select id="read" resultType="org.zerock.domain.BoardVO">
+      select * from tbl_board where bno = #{bno}
+   </select>   
+   <delete id="delete">
+      delete from tbl_board where bno = #{bno}
+   </delete>
+   <update id="update">
+      update tbl_board 
+      set title = #{title}, 
+      content = #{content},
+      writer = #{writer}, 
+      updateDate = sysdate 
+      where bno = #{bno}
+   </update>
+   
+<!-- Mybatis 사용 페이징 = 검색을 위해 같이 사용
+  a. 동적 SQL
+    : 검색조건 3가지 (title, content, writer)로 총 6개의 조합이 가능하지만
+      각 문자열을 이용해 검색 조건을 결합하는 형태로 하면
+      3개의 동적 SQL구문만으로도 처리 가능
+      
+      forEach 사용하여 검색 조건들을 처리하는데 -> typeArr 라는 속성 이용
+      = Mybatis는 원하는 속성을 찾을 때 getTypeArr()와 같이 이름에 기반을 두어 검색하기 때문에
+        getTypeArr()의 결과인 문자열 배열이 forEach 대상이 됨 | (참조) Mybatis는 getter/setter를 활용하는 방식임
+        
+      <choose> 안쪽 동적 SQL = 'OR title ... OR content ... OR writer ...' 과 같은 구문을 만들어 냄
+               바깥쪽에는 <trim>을 이용해 맨앞에 생성되는 OR를 없애줌
+(동적 SQL은 상황에따라 SQL을 생성함)
+  b. <sql> <include> 모듈화
+    : 게시물 검색과 게시물의 숫자 카운트는 공통으로 사용됨
+      => 동적 SQL을 이용해서 검색조건을 처리하는부분은 해당 데이터의 갯수를 처리하는 부분에서도 동일하게 적용되야 함
+        => 동적 SQL을 수정할경우 합리적으로 처리하기위해 <sql> <include> 사용
+      <sql> 조각으로 분리하고 -> SQL의 일부를 별도로 보관
+      <include> 필요한 곳에 적용
+ -->
+    <sql id="criteria">
+       <trim prefix="(" suffix=") AND " prefixOverrides="OR">
+            <foreach item='type' collection="typeArr">
+               <trim prefix="OR">
+                  <choose>
+                     <when test="type == 'T'.toString()">
+                        title like '%'||#{keyword}||'%'
+                     </when>
+                     <when test="type == 'C'.toString()">
+                        content like '%'||#{keyword}||'%'
+                     </when>
+                     <when test="type == 'W'.toString()">
+                        writer like '%'||#{keyword}||'%'
+                     </when>
+                  </choose>
+               </trim>
+            </foreach>
+         </trim> 
+    </sql>
+ 
+
+   <select id="getListWithPaging" resultType="org.zerock.domain.BoardVO">
+      <![CDATA[
+        select 
+          bno, title, content, writer, regdate, updatedate
+        from 
+         (
+            select /*+INDEX_DESC(tbl_board pk_board) */
+              rownum rn, bno, title, content, writer, regdate, updatedate 
+            from 
+              tbl_board
+            where
+      ]]>    
+      
+      <!-- a. 동적 SQL -->
+      <!-- <trim prefix="(" suffix=") AND " prefixOverrides="OR">
+            <foreach item='type' collection="typeArr">
+               <trim prefix="OR">
+                  <choose>
+                     <when test="type == 'T'.toString()">
+                        title like '%'||#{keyword}||'%'
+                     </when>
+                     <when test="type == 'C'.toString()">
+                        content like '%'||#{keyword}||'%'
+                     </when>
+                     <when test="type == 'W'.toString()">
+                        writer like '%'||#{keyword}||'%'
+                     </when>
+                  </choose>
+               </trim>
+            </foreach>
+         </trim>  -->     
+            
+       <!-- b. <sql> <include> 모듈화 -->
+       <include refid="criteria"></include>
+            
+      <![CDATA[      
+             rownum <= #{pageNum} * #{amount}
+         )
+         where rn > (#{pageNum} -1) * #{amount}
+        ]]>
+   </select>
+   
+<!-- Mybatis 전체 데이터 갯수 처리 -->   
+   <select id="getTotalCount" resultType="int">
+      select count(*) from tbl_board where
+      <!-- b. <sql> <include> 모듈화 -->
+      <include refid="criteria"></include>
+      bno>0
+   </select>
+
+</mapper>
